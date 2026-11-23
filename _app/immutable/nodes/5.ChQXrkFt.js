@@ -1,0 +1,1 @@
+import{B as e,C as t,F as n,T as r,f as i}from"../chunks/DbSwVDzA.js";import"../chunks/xihTtKlq.js";var a=r(`<h1 class="sr-only">Projects</h1>`);function o(r){var o=a();i(`1e46rfn`,t=>{n(()=>{e.title=`Projects · MeTe`})}),t(r,o)}export{o as component};
