@@ -2,7 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { randomLook } from '$lib/arc';
+	import { lookAt, randomLookIndex } from '$lib/arc';
 	import ArcCarousel from '$lib/components/ArcCarousel.svelte';
 	import CategoryNav from '$lib/components/CategoryNav.svelte';
 	import PageDetail from '$lib/components/PageDetail.svelte';
@@ -12,7 +12,10 @@
 
 	let { data, children } = $props();
 
-	const look = randomLook();
+	let lookIndex = $state(randomLookIndex());
+	const look = $derived(lookAt(lookIndex));
+
+	const shuffle = () => (lookIndex = randomLookIndex(lookIndex));
 
 	const slug = $derived(page.params.slug ?? null);
 	const sitePage = $derived((page.data.page as Page | undefined) ?? null);
@@ -66,4 +69,9 @@
 {#if !open}
 	<CategoryNav categories={data.categories} />
 {/if}
+<button
+	type="button"
+	class="fixed top-(--pad) right-(--pad) z-2000 flex h-(--bar) cursor-pointer items-center leading-none"
+	onclick={shuffle}>Shuffle</button
+>
 {@render children()}

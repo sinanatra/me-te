@@ -89,7 +89,17 @@ export const LOOKS: Partial<ArcOptions>[] = [
 	{ curve: 'line', startX: 0.51, startY: 0.74, endY: 0, endTurn: 0, wave: 0.18, waves: 0.25 }
 ];
 
-export const randomLook = (): ArcOptions => ({ ...ARC, ...LOOKS[Math.floor(Math.random() * LOOKS.length)] });
+export const lookAt = (index: number): ArcOptions => ({ ...ARC, ...LOOKS[index] });
+
+export function randomLookIndex(except = -1): number {
+	if (LOOKS.length < 2) return 0;
+	let index;
+	do index = Math.floor(Math.random() * LOOKS.length);
+	while (index === except);
+	return index;
+}
+
+export const randomLook = (): ArcOptions => lookAt(randomLookIndex());
 
 export const PRESETS: Record<string, Partial<ArcOptions>> = {
 	...Object.fromEntries(LOOKS.map((look, i) => [`Look ${i + 1}`, look])),

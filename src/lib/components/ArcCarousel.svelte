@@ -31,11 +31,17 @@
   const o = $derived(options);
   const shrink = $derived(1 - o.farScale);
 
-  let half = $state(0);
-  let height = $state(0);
+  let viewport = $state(0);
+  let boxWidth = $state(0);
+  let boxHeight = $state(0);
+  const stacked = $derived(viewport > 0 && viewport <= 640);
+  const half = $derived(stacked ? boxHeight : boxWidth);
+  const height = $derived(stacked ? boxWidth : boxHeight);
   const itemWidth = $derived(
     o.size *
-      (2 * half <= 640 ? 0.92 * half : Math.min(0.82 * half, 0.66 * height)),
+      (stacked
+        ? Math.min(0.72 * height, 0.62 * half * (4 / 3))
+        : Math.min(0.82 * half, 0.66 * height)),
   );
 
   const position = new Spring(0, { stiffness: 0.1, damping: 0.9 });
@@ -126,7 +132,7 @@
       : 0;
   }
 
-  const boxRatio = $derived(2 * half <= 640 ? 3 / 4 : 4 / 3);
+  const boxRatio = 4 / 3;
 
   function coverWidth(project: Project) {
     const { width = 0, height = 0 } = project.cover ?? {};
@@ -167,36 +173,60 @@
     const on = point(f);
     const px = on.x + noise(index, 1) * spread;
     const py = on.y + noise(index, 2) * spread;
-    const mobile = 2 * half <= 640;
     const turn = o.frontTurn + (o.endTurn - o.frontTurn) * f ** o.turnEase;
     const tilt = noise(index, 3) * o.tilt * loose;
 
     const fitted = side === "left" ? coverWidth(projects[index]) : null;
     const width = fitted?.width ?? itemWidth;
-    const reach = (width * scale * Math.cos((turn * Math.PI) / 180)) / 2;
+    const tall = fitted ? fitted.width / fitted.ratio : itemWidth / boxRatio;
+    // across = towards the seam, along = parallel to it
+    const across = stacked ? tall : width;
+    const along = stacked ? width : tall;
+    const reach = (across * scale * Math.cos((turn * Math.PI) / 180)) / 2;
     const x =
-      o.hinge || mobile
+      o.hinge || stacked
         ? Math.max(reach + 8, Math.min(px, half - reach))
         : px;
-    const tall = fitted ? fitted.width / fitted.ratio : itemWidth / boxRatio;
-    const rise = (tall * scale) / 2 + 8;
-    const fit = mobile
+    const rise = (along * scale) / 2 + 8;
+    const fit = stacked
       ? Math.min(Math.max(py, rise), Math.max(rise, height - rise))
       : py;
     const y = t < 0 ? fit - t * (1.5 * height - fit) : fit;
     const mirror = side === "right";
     const flip = mirror ? -1 : 1;
+    const toSeam = mirror ? half - x : x;
+    const move = stacked
+      ? `translate(${y}px, ${toSeam}px)`
+      : `translate(${toSeam}px, ${y}px)`;
+    const hingeTurn = stacked
+      ? `rotateX(${-flip * turn}deg)`
+      : `rotateY(${flip * turn}deg)`;
 
     return [
       `z-index: ${1000 - Math.round(t * 50)}`,
       `filter: blur(${Math.min(40, Math.round((o.blur * f * 2) / scale) / 2)}px)`,
-      `transform: translate(${mirror ? half - x : x}px, ${y}px) translate(-50%, -50%) scale(${scale}) rotateZ(${flip * tilt}deg) rotateY(${flip * turn}deg)`,
+      `transform: ${move} translate(-50%, -50%) scale(${scale}) rotateZ(${flip * tilt}deg) ${hingeTurn}`,
       `pointer-events: ${t < -0.5 ? "none" : "auto"}`,
       ...(fitted
         ? [`width: ${fitted.width}px`, `aspect-ratio: ${fitted.ratio}`]
         : []),
     ].join(";");
   }
+
+  let morphing = $state(false);
+  let morphEnd: ReturnType<typeof setTimeout>;
+  let lastOptions: ArcOptions | null = null;
+  $effect(() => {
+    const next = options;
+    untrack(() => {
+      if (lastOptions && lastOptions !== next) {
+        morphing = true;
+        clearTimeout(morphEnd);
+        morphEnd = setTimeout(() => (morphing = false), 900);
+      }
+      lastOptions = next;
+    });
+  });
 
   let windowResizing = $state(false);
   let resizeEnd: ReturnType<typeof setTimeout>;
@@ -222,16 +252,22 @@
     }, 140);
   }
 
-  let drag: { y: number; from: number; moved: boolean } | null = null;
+  let drag: { x: number; y: number; from: number; moved: boolean } | null =
+    null;
   function onpointerdown(event: PointerEvent) {
-    drag = { y: event.clientY, from: position.target, moved: false };
+    drag = {
+      x: event.clientX,
+      y: event.clientY,
+      from: position.target,
+      moved: false,
+    };
   }
   function onpointermove(event: PointerEvent) {
     if (!drag) return;
-    const dy = event.clientY - drag.y;
-    if (!drag.moved && Math.abs(dy) <= 4) return;
+    const d = stacked ? event.clientX - drag.x : event.clientY - drag.y;
+    if (!drag.moved && Math.abs(d) <= 4) return;
     drag.moved = true;
-    go(drag.from + dy / 120);
+    go(drag.from + d / 120);
   }
   function onpointerup() {
     if (drag?.moved) settleOn(Math.round(position.target));
@@ -271,12 +307,19 @@
   }
 </script>
 
-<svelte:window {onkeydown} {onpointermove} {onpointerup} {onresize} />
+<svelte:window
+  bind:innerWidth={viewport}
+  {onkeydown}
+  {onpointermove}
+  {onpointerup}
+  {onresize}
+/>
 
 <div
   class="curtains flex h-dvh w-full justify-center overflow-hidden bg-grey"
   class:open={isOpen}
   class:resizing={detail.resizing || windowResizing}
+  class:morphing
   style="--item-width: {itemWidth}px;{detail.width
     ? `--open-width: ${detail.width}px`
     : ''}"
@@ -287,8 +330,8 @@
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
     class="half left"
-    bind:clientWidth={half}
-    bind:clientHeight={height}
+    bind:clientWidth={boxWidth}
+    bind:clientHeight={boxHeight}
     {onwheel}
     {onpointerdown}
   >
@@ -355,7 +398,7 @@
                 {/each}
               </ul>
             {/if}
-            <p class="line-clamp-6 text-pretty max-sm:line-clamp-10">
+            <p class="line-clamp-6 text-pretty max-sm:line-clamp-3">
               {description(project)}
             </p>
             {#if project.links.length || project.detail}
@@ -459,6 +502,13 @@
     cursor: pointer;
   }
 
+  .morphing .item {
+    transition:
+      transform var(--ease),
+      width var(--ease),
+      filter var(--ease);
+  }
+
   .item.closed {
     cursor: default;
   }
@@ -477,23 +527,36 @@
   @media (max-width: 640px) {
     .curtains {
       --open-width: 100vw !important;
+      --open-height: 100dvh;
+      flex-direction: column;
     }
 
     .half {
+      width: 100vw;
+      height: 50dvh;
       perspective: 1000px;
+    }
+
+    .half.left {
+      perspective-origin: 50% 100%;
+      translate: 0 calc(var(--open-height) / 2);
+    }
+
+    .half.right {
+      perspective-origin: 50% 0%;
+      translate: 0 calc(var(--open-height) / -2);
     }
 
     .stage-center {
       position: relative;
       z-index: 1800;
+      width: 100vw;
+      height: var(--open-height);
+      clip-path: inset(50% 0);
     }
 
-    .item {
-      aspect-ratio: 3 / 4;
-    }
-
-    .card {
-      max-height: calc(var(--item-width) * 4 / 3);
+    .open .half {
+      translate: none;
     }
   }
 </style>

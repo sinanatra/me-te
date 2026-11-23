@@ -72,6 +72,15 @@
           ></iframe>
         {:else}
           <div class="flex flex-col gap-(--pad) p-(--pad)">
+            {#each project.images as image (image.src)}
+              <img
+                src={image.src}
+                alt={image.alt}
+                width={image.width || undefined}
+                height={image.height || undefined}
+                class="w-full"
+              />
+            {/each}
             {#each project.videos as video (video)}
               <iframe
                 src={video}
@@ -81,15 +90,6 @@
                 allowfullscreen
                 loading="lazy"
               ></iframe>
-            {/each}
-            {#each project.images as image (image.src)}
-              <img
-                src={image.src}
-                alt={image.alt}
-                width={image.width || undefined}
-                height={image.height || undefined}
-                class="w-full"
-              />
             {/each}
           </div>
         {/if}
