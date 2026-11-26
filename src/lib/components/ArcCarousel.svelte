@@ -404,7 +404,17 @@
             {#if project.links.length || project.detail}
               <div class="flex items-end justify-between gap-(--pad)">
                 <ul class="links max-sm:hidden">
-                  {#each project.links as link (link.href)}
+                {#if project.links.length}
+                   <a
+                        href={project.links[0].href}
+                        target="_blank"
+                        rel="external noopener"
+                        class="link"
+                        tabindex={i === active ? 0 : -1}
+                        onclick={(e) => e.stopPropagation()}>↗ {project.links[0].label}</a
+                      >
+                  {/if}
+                  <!-- {#each project.links as link (link.href)}
                     <li>
                       <a
                         href={link.href}
@@ -415,7 +425,7 @@
                         onclick={(e) => e.stopPropagation()}>↗ {link.label}</a
                       >
                     </li>
-                  {/each}
+                  {/each} -->
                 </ul>
                 {#if project.detail}
                   <span
