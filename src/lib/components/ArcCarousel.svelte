@@ -50,8 +50,10 @@
     const vary = (spread: number) =>
       o.vary ? 1 + (Math.random() * 2 - 1) * spread : 1;
     const sign = o.vary && Math.random() < 0.5 ? -1 : 1;
+    const amp = vary(0.33) * sign;
     return {
-      amplitude: o.wave * vary(0.33) * sign,
+      amplitude: o.wave * amp,
+      lift: o.lift * amp,
       waves: o.waves * vary(0.28),
     };
   }
@@ -59,7 +61,7 @@
   const road = new Spring(makeRoad(), { stiffness: 0.04, damping: 0.8 });
 
   const roadKey = $derived(
-    [projects.map((p) => p.id).join(), o.wave, o.waves, o.vary].join("|"),
+    [projects.map((p) => p.id).join(), o.wave, o.lift, o.waves, o.vary].join("|"),
   );
   let lastRoad: string | null = null;
   $effect(() => {
@@ -67,10 +69,17 @@
     lastRoad = roadKey;
   });
 
-  function bend(f: number) {
-    if (f <= 0) return 0;
-    const { amplitude, waves } = road.current;
-    return amplitude * (1 - f * f) * Math.sin(Math.PI * 2 * waves * f);
+  function bend(f: number, opts: ArcOptions) {
+    if (f <= 0) return { x: 0, y: 0 };
+    const { amplitude, lift, waves } = road.current;
+    const envelope = 1 - opts.damp * f * f;
+    const phase = (opts.phase * Math.PI) / 180;
+    const twist = phase + (opts.twist * Math.PI) / 180;
+    const angle = Math.PI * 2 * waves * f;
+    return {
+      x: amplitude * envelope * (Math.sin(angle + phase) - Math.sin(phase)),
+      y: lift * envelope * (Math.sin(angle + twist) - Math.sin(twist)),
+    };
   }
 
   const noise = (index: number, seed: number) => {
@@ -137,15 +146,16 @@
   type Placer = (index: number, side: Side) => Pose | null;
 
   function point(f: number, opts: ArcOptions) {
-    const wave = bend(f);
+    const wave = bend(f, opts);
     if (opts.curve === "line")
       return {
-        x: half * (opts.startX + (opts.endX - opts.startX) * f + wave),
-        y: height * (opts.startY + (opts.endY - opts.startY) * f),
+        x: half * (opts.startX + (opts.endX - opts.startX) * f + wave.x),
+        y: height * (opts.startY + (opts.endY - opts.startY) * f + wave.y),
       };
-    const angle = ((opts.frontAngle - opts.sweep * f) * Math.PI) / 180;
+    const angle =
+      ((opts.frontAngle - opts.sweep * f) * Math.PI) / 180 + 2 * wave.y;
     const portrait = height > 2.4 * half;
-    const grow = (1 + wave) * (1 - opts.spiral * f);
+    const grow = (1 + wave.x) * (1 - opts.spiral * f);
     const rx = Math.min(opts.radius * height, 0.68 * half);
     const ry = portrait ? 0.3 * height : rx;
     return {
