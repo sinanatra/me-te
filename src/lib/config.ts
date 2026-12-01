@@ -1,4 +1,4 @@
-export const WP_API = "https://mete.fyi/wp-json/wp/v2";
+export const WP_API = "https://staging.mete.fyi/wp-json/wp/v2";
 
 export const LOGO = "/logo.gif";
 
