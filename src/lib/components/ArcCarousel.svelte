@@ -1,7 +1,8 @@
 <script lang="ts">
   import { goto } from "$app/navigation";
   import { untrack, type Snippet } from "svelte";
-  import { Spring } from "svelte/motion";
+  import { Spring, Tween } from "svelte/motion";
+  import { cubicInOut } from "svelte/easing";
   import { ARC, type ArcOptions } from "$lib/arc";
   import { PALETTE } from "$lib/config";
   import { detail } from "$lib/nav.svelte";
@@ -29,7 +30,6 @@
   } = $props();
 
   const o = $derived(options);
-  const shrink = $derived(1 - o.farScale);
 
   let viewport = $state(0);
   let boxWidth = $state(0);
@@ -37,12 +37,12 @@
   const stacked = $derived(viewport > 0 && viewport <= 640);
   const half = $derived(stacked ? boxHeight : boxWidth);
   const height = $derived(stacked ? boxWidth : boxHeight);
-  const itemWidth = $derived(
-    o.size *
-      (stacked
-        ? Math.min(0.72 * height, 0.62 * half * (4 / 3))
-        : Math.min(0.82 * half, 0.66 * height)),
-  );
+  const sizeFor = (opts: ArcOptions) =>
+    opts.size *
+    (stacked
+      ? Math.min(0.72 * height, 0.62 * half * (4 / 3))
+      : Math.min(0.82 * half, 0.66 * height));
+  const itemWidth = $derived(sizeFor(o));
 
   const position = new Spring(0, { stiffness: 0.1, damping: 0.9 });
 
@@ -120,113 +120,167 @@
     });
   });
 
-  const step = $derived(
-    count > 1
-      ? Math.max(o.step, Math.log(1 / o.farScale) / (shrink * (count - 1)))
-      : o.step,
-  );
-
-  function recede(t: number) {
-    return t >= 0
-      ? Math.min(1, (1 - Math.exp(-shrink * step * t)) / shrink)
-      : 0;
-  }
-
   const boxRatio = 4 / 3;
 
-  function coverWidth(project: Project) {
-    const { width = 0, height = 0 } = project.cover ?? {};
-    if (!width || !height) return null;
-    const ratio = width / height;
-    return {
-      ratio,
-      width: ratio >= boxRatio ? itemWidth : (itemWidth / boxRatio) * ratio,
-    };
-  }
+  type Side = "left" | "right";
+  type Pose = {
+    x: number;
+    y: number;
+    t: number;
+    scale: number;
+    tilt: number;
+    turn: number;
+    blur: number;
+    width: number;
+    ratio: number | null;
+  };
+  type Placer = (index: number, side: Side) => Pose | null;
 
-  function point(f: number) {
+  function point(f: number, opts: ArcOptions) {
     const wave = bend(f);
-    if (o.curve === "line")
+    if (opts.curve === "line")
       return {
-        x: half * (o.startX + (o.endX - o.startX) * f + wave),
-        y: height * (o.startY + (o.endY - o.startY) * f),
+        x: half * (opts.startX + (opts.endX - opts.startX) * f + wave),
+        y: height * (opts.startY + (opts.endY - opts.startY) * f),
       };
-    const angle = ((o.frontAngle - o.sweep * f) * Math.PI) / 180;
+    const angle = ((opts.frontAngle - opts.sweep * f) * Math.PI) / 180;
     const portrait = height > 2.4 * half;
-    const grow = (1 + wave) * (1 - o.spiral * f);
-    const rx = Math.min(o.radius * height, 0.68 * half);
+    const grow = (1 + wave) * (1 - opts.spiral * f);
+    const rx = Math.min(opts.radius * height, 0.68 * half);
     const ry = portrait ? 0.3 * height : rx;
     return {
       x: half + rx * grow * Math.cos(angle),
-      y: o.centerY * height - ry * grow * Math.sin(angle),
+      y: opts.centerY * height - ry * grow * Math.sin(angle),
     };
   }
 
-  function place(index: number, side: "left" | "right") {
-    const t = offset(index, position.current);
-    const f = recede(t);
-    const scale = (1 - shrink * f) * Math.max(0, Math.min(1, count - 1 - t));
-    if (scale < 0.02 || recede(t - 1) >= 1) return "visibility: hidden";
+  const placer =
+    (opts: ArcOptions): Placer =>
+    (index, side) => {
+      const shrink = 1 - opts.farScale;
+      const size = sizeFor(opts);
+      const step =
+        count > 1
+          ? Math.max(
+              opts.step,
+              Math.log(1 / opts.farScale) / (shrink * (count - 1)),
+            )
+          : opts.step;
+      const recede = (t: number) =>
+        t >= 0 ? Math.min(1, (1 - Math.exp(-shrink * step * t)) / shrink) : 0;
 
-    const loose = Math.max(0, Math.min(1, t));
-    const spread = o.scatter * half * scale * loose;
-    const on = point(f);
-    const px = on.x + noise(index, 1) * spread;
-    const py = on.y + noise(index, 2) * spread;
-    const turn = o.frontTurn + (o.endTurn - o.frontTurn) * f ** o.turnEase;
-    const tilt = noise(index, 3) * o.tilt * loose;
+      const t = offset(index, position.current);
+      const f = recede(t);
+      const scale = (1 - shrink * f) * Math.max(0, Math.min(1, count - 1 - t));
+      if (scale < 0.02 || recede(t - 1) >= 1) return null;
 
-    const fitted = side === "left" ? coverWidth(projects[index]) : null;
-    const width = fitted?.width ?? itemWidth;
-    const tall = fitted ? fitted.width / fitted.ratio : itemWidth / boxRatio;
-    // across = towards the seam, along = parallel to it
-    const across = stacked ? tall : width;
-    const along = stacked ? width : tall;
-    const reach = (across * scale * Math.cos((turn * Math.PI) / 180)) / 2;
-    const x =
-      o.hinge || stacked
-        ? Math.max(reach + 8, Math.min(px, half - reach))
-        : px;
-    const rise = (along * scale) / 2 + 8;
-    const fit = stacked
-      ? Math.min(Math.max(py, rise), Math.max(rise, height - rise))
-      : py;
-    const y = t < 0 ? fit - t * (1.5 * height - fit) : fit;
-    const mirror = side === "right";
-    const flip = mirror ? -1 : 1;
-    const toSeam = mirror ? half - x : x;
-    const move = stacked
-      ? `translate(${y}px, ${toSeam}px)`
-      : `translate(${toSeam}px, ${y}px)`;
-    const hingeTurn = stacked
-      ? `rotateX(${-flip * turn}deg)`
-      : `rotateY(${flip * turn}deg)`;
+      const loose = Math.max(0, Math.min(1, t));
+      const spread = opts.scatter * half * scale * loose;
+      const on = point(f, opts);
+      const px = on.x + noise(index, 1) * spread;
+      const py = on.y + noise(index, 2) * spread;
+      const turn =
+        opts.frontTurn + (opts.endTurn - opts.frontTurn) * f ** opts.turnEase;
+      const tilt = noise(index, 3) * opts.tilt * loose;
 
-    return [
-      `z-index: ${1000 - Math.round(t * 50)}`,
-      `filter: blur(${Math.min(40, Math.round((o.blur * f * 2) / scale) / 2)}px)`,
-      `transform: ${move} translate(-50%, -50%) scale(${scale}) rotateZ(${flip * tilt}deg) ${hingeTurn}`,
-      `pointer-events: ${t < -0.5 ? "none" : "auto"}`,
-      ...(fitted
-        ? [`width: ${fitted.width}px`, `aspect-ratio: ${fitted.ratio}`]
-        : []),
-    ].join(";");
+      const { width: w = 0, height: h = 0 } =
+        (side === "left" && projects[index].cover) || {};
+      const ratio = w && h ? w / h : null;
+      const width = ratio && ratio < boxRatio ? (size / boxRatio) * ratio : size;
+      const tall = ratio ? width / ratio : size / boxRatio;
+      // across = towards the seam, along = parallel to it
+      const across = stacked ? tall : width;
+      const along = stacked ? width : tall;
+      const reach = (across * scale * Math.cos((turn * Math.PI) / 180)) / 2;
+      const x =
+        opts.hinge || stacked
+          ? Math.max(reach + 8, Math.min(px, half - reach))
+          : px;
+      const rise = (along * scale) / 2 + 8;
+      const fit = stacked
+        ? Math.min(Math.max(py, rise), Math.max(rise, height - rise))
+        : py;
+      const flip = side === "right" ? -1 : 1;
+      return {
+        x: side === "right" ? half - x : x,
+        y: t < 0 ? fit - t * (1.5 * height - fit) : fit,
+        t,
+        scale,
+        tilt: flip * tilt,
+        turn: flip * turn,
+        blur: (opts.blur * f) / scale,
+        width,
+        ratio,
+      };
+    };
+
+  function mix(a: Pose | null, b: Pose | null, k: number): Pose | null {
+    if (!a || !b) {
+      const only = a ?? b;
+      if (!only) return null;
+      a ??= { ...only, scale: 0 };
+      b ??= { ...only, scale: 0 };
+    }
+    const lerp = (key: keyof Omit<Pose, "ratio">) =>
+      a[key] + (b[key] - a[key]) * k;
+    return {
+      x: lerp("x"),
+      y: lerp("y"),
+      t: lerp("t"),
+      scale: lerp("scale"),
+      tilt: lerp("tilt"),
+      turn: lerp("turn"),
+      blur: lerp("blur"),
+      width: lerp("width"),
+      ratio: b.ratio,
+    };
   }
 
-  let morphing = $state(false);
-  let morphEnd: ReturnType<typeof setTimeout>;
+  const morph = new Tween(1, { duration: 900, easing: cubicInOut });
+  const target = $derived(placer(o));
+  let from = $state.raw<Placer>(placer(untrack(() => options)));
   let lastOptions: ArcOptions | null = null;
   $effect(() => {
     const next = options;
     untrack(() => {
       if (lastOptions && lastOptions !== next) {
-        morphing = true;
-        clearTimeout(morphEnd);
-        morphEnd = setTimeout(() => (morphing = false), 900);
+        const before = from;
+        const after = placer(lastOptions);
+        const k = morph.current;
+        from = k >= 1 ? after : (i, s) => mix(before(i, s), after(i, s), k);
+        morph.set(0, { duration: 0 });
+        morph.target = 1;
       }
       lastOptions = next;
     });
   });
+
+  function place(index: number, side: Side) {
+    const k = morph.current;
+    const p =
+      k >= 1
+        ? target(index, side)
+        : mix(from(index, side), target(index, side), k);
+    if (!p || p.scale < 0.01) return "visibility: hidden";
+    const move = stacked
+      ? `translate(${p.y}px, ${p.x}px)`
+      : `translate(${p.x}px, ${p.y}px)`;
+    const hingeTurn = stacked
+      ? `rotateX(${-p.turn}deg)`
+      : `rotateY(${p.turn}deg)`;
+    return [
+      `z-index: ${1000 - Math.round(p.t * 50)}`,
+      `filter: blur(${Math.min(40, Math.round(p.blur * 2) / 2)}px)`,
+      `transform: ${move} translate(-50%, -50%) scale(${p.scale}) rotateZ(${p.tilt}deg) ${hingeTurn}`,
+      `pointer-events: ${p.t < -0.5 ? "none" : "auto"}`,
+      `width: ${p.width}px`,
+      ...(p.ratio
+        ? [`aspect-ratio: ${p.ratio}`]
+        : side === "right"
+          ? [`max-height: ${(p.width * 3) / 4}px`]
+          : []),
+    ].join(";");
+  }
 
   let windowResizing = $state(false);
   let resizeEnd: ReturnType<typeof setTimeout>;
@@ -319,7 +373,6 @@
   class="curtains flex h-dvh w-full justify-center overflow-hidden bg-grey"
   class:open={isOpen}
   class:resizing={detail.resizing || windowResizing}
-  class:morphing
   style="--item-width: {itemWidth}px;{detail.width
     ? `--open-width: ${detail.width}px`
     : ''}"
@@ -510,13 +563,6 @@
     outline: 1px solid black;
     will-change: transform;
     cursor: pointer;
-  }
-
-  .morphing .item {
-    transition:
-      transform var(--ease),
-      width var(--ease),
-      filter var(--ease);
   }
 
   .item.closed {
