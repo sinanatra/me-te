@@ -1,1 +1,0 @@
-var e=`https://mete.fyi/wp-json/wp/v2`,t=`/logo.gif`,n=`https://www.instagram.com/mete.fyi/`,r=[{bg:`white`,fg:`black`,outline:!1}];export{e as i,t as n,r,n as t};
