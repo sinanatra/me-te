@@ -10,9 +10,9 @@
 
 	{#key page.slug}
 		<section class="sheet h-full overflow-y-auto overscroll-contain border-x-(length:--stroke) border-black bg-sun max-sm:border-x-0" in:fade={{ duration: 300 }}>
-			<div class="flex flex-col gap-(--pad) p-(--pad)">
+			<div class="flex flex-col gap-(--pad) p-(--pad) text-center">
 				<!-- <h1 class="title">{@html page.title}</h1> -->
-				<div class="content">{@html page.content}</div>
+				<div class="content mx-auto [&_:is(img,video,iframe)]:mx-auto">{@html page.content}</div>
 			</div>
 		</section>
 	{/key}
