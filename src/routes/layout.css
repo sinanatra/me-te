@@ -63,8 +63,9 @@ html {
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-
   letter-spacing: 0.015em;
+  text-wrap: pretty;
+  hyphens: none;
 }
 
 *::-webkit-scrollbar {
@@ -144,7 +145,7 @@ a.pill[aria-current="page"] {
 .content {
   max-width: 40em;
   overflow-wrap: anywhere;
-  hyphens: auto;
+  /* hyphens: auto; */
 }
 
 .content :is(p, ul, ol, .elementor-widget-text-editor) {
