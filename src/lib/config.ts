@@ -1,5 +1,7 @@
 export const WP_API = "https://staging.mete.fyi/wp-json/wp/v2";
 
+export const SITE = "https://mete.fyi";
+
 export const LOGO = "/logo.gif";
 
 export const INSTAGRAM = "https://www.instagram.com/mete.fyi/";

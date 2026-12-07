@@ -32,3 +32,10 @@ export function rich(html: string, skip = '') {
 	}
 	return out.replace(/<(\w+)>\s*<\/\1>/g, '').replace(/^(\s|<br>)+/, '').trim();
 }
+
+export function summary(html: string, max = 160) {
+	const text = plain(html.replace(/<(br|\/(p|h\d|li|div))\b[^>]*>/gi, " ")).replace(/\s+/g, ' ').trim();
+	if (text.length <= max) return text;
+	const cut = text.slice(0, max - 1);
+	return `${cut.slice(0, cut.lastIndexOf(' ')) || cut}…`;
+}

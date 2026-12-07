@@ -1,5 +1,7 @@
 <script lang="ts">
-  let { data } = $props();
+	import Meta from '$lib/components/Meta.svelte';
+
+	let { data } = $props();
 </script>
 
-<svelte:head><title>{data.page.title} · MeTe</title></svelte:head>
+<Meta title={[data.page.title]} description={data.page.content} />

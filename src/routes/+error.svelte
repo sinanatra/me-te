@@ -1,11 +1,12 @@
 <script lang="ts">
+	import Meta from '$lib/components/Meta.svelte';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 
 	const missing = $derived(page.status === 404);
 </script>
 
-<svelte:head><title>{page.status} · MeTe</title></svelte:head>
+<Meta title={[String(page.status)]} index={false} />
 
 <section class="sheet grid h-dvh place-items-center bg-grey p-(--pad) text-center">
 	<div class="flex flex-col items-center gap-(--pad)">
