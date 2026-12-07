@@ -7,7 +7,7 @@
   import { PALETTE } from "$lib/config";
   import { detail } from "$lib/nav.svelte";
   import { projectHref, type Project } from "$lib/wp";
-  import { plain } from "$lib/text";
+  import { plain, rich } from "$lib/text";
 
   let {
     projects,
@@ -61,7 +61,9 @@
   const road = new Spring(makeRoad(), { stiffness: 0.04, damping: 0.8 });
 
   const roadKey = $derived(
-    [projects.map((p) => p.id).join(), o.wave, o.lift, o.waves, o.vary].join("|"),
+    [projects.map((p) => p.id).join(), o.wave, o.lift, o.waves, o.vary].join(
+      "|",
+    ),
   );
   let lastRoad: string | null = null;
   $effect(() => {
@@ -112,6 +114,10 @@
 
   function settleOn(target: number) {
     go(target);
+    follow();
+  }
+
+  function follow() {
     const project = projects[active];
     if (!isOpen || !project || project.slug === current) return;
     if (project.detail) onnavigate?.(project);
@@ -165,7 +171,7 @@
   }
 
   const placer =
-    (opts: ArcOptions): Placer =>
+    (opts: ArcOptions, slot = (index: number) => index): Placer =>
     (index, side) => {
       const shrink = 1 - opts.farScale;
       const size = sizeFor(opts);
@@ -179,7 +185,8 @@
       const recede = (t: number) =>
         t >= 0 ? Math.min(1, (1 - Math.exp(-shrink * step * t)) / shrink) : 0;
 
-      const t = offset(index, position.current);
+      const at = slot(index);
+      const t = offset(at, position.current);
       const f = recede(t);
       const scale = (1 - shrink * f) * Math.max(0, Math.min(1, count - 1 - t));
       if (scale < 0.02 || recede(t - 1) >= 1) return null;
@@ -187,16 +194,17 @@
       const loose = Math.max(0, Math.min(1, t));
       const spread = opts.scatter * half * scale * loose;
       const on = point(f, opts);
-      const px = on.x + noise(index, 1) * spread;
-      const py = on.y + noise(index, 2) * spread;
+      const px = on.x + noise(at, 1) * spread;
+      const py = on.y + noise(at, 2) * spread;
       const turn =
         opts.frontTurn + (opts.endTurn - opts.frontTurn) * f ** opts.turnEase;
-      const tilt = noise(index, 3) * opts.tilt * loose;
+      const tilt = noise(at, 3) * opts.tilt * loose;
 
       const { width: w = 0, height: h = 0 } =
         (side === "left" && projects[index].cover) || {};
       const ratio = w && h ? w / h : null;
-      const width = ratio && ratio < boxRatio ? (size / boxRatio) * ratio : size;
+      const width =
+        ratio && ratio < boxRatio ? (size / boxRatio) * ratio : size;
       const tall = ratio ? width / ratio : size / boxRatio;
       // across = towards the seam, along = parallel to it
       const across = stacked ? tall : width;
@@ -250,18 +258,37 @@
   const target = $derived(placer(o));
   let from = $state.raw<Placer>(placer(untrack(() => options)));
   let lastOptions: ArcOptions | null = null;
+  let lastOrder: string[] = untrack(() => projects.map((p) => p.slug));
   $effect(() => {
     const next = options;
+    const order = projects.map((p) => p.slug);
     untrack(() => {
-      if (lastOptions && lastOptions !== next) {
+      const was = new Map(lastOrder.map((slug, i) => [slug, i]));
+      const reordered =
+        order.length === lastOrder.length &&
+        order.some((slug, i) => slug !== lastOrder[i]) &&
+        order.every((slug) => was.has(slug));
+      if (lastOptions && (lastOptions !== next || reordered)) {
         const before = from;
-        const after = placer(lastOptions);
         const k = morph.current;
-        from = k >= 1 ? after : (i, s) => mix(before(i, s), after(i, s), k);
+        if (reordered) {
+          const slot = (i: number) => was.get(order[i])!;
+          from = placer(lastOptions, slot);
+          const index = order.indexOf(current ?? "");
+          if (index >= 0) {
+            const shift = shortest(index, slot(index));
+            position.set(position.current + shift, { instant: true });
+            from = placer(lastOptions, (i) => slot(i) + shift);
+          }
+        } else {
+          const after = placer(lastOptions);
+          from = k >= 1 ? after : (i, s) => mix(before(i, s), after(i, s), k);
+        }
         morph.set(0, { duration: 0 });
         morph.target = 1;
       }
       lastOptions = next;
+      lastOrder = order;
     });
   });
 
@@ -307,13 +334,10 @@
       Math.abs(event.deltaY) > Math.abs(event.deltaX)
         ? event.deltaY
         : event.deltaX;
-    const direction = Math.sign(delta);
-    go(position.target + Math.max(-120, Math.min(120, delta)) / 250);
+    const lines = event.deltaMode === 1 ? 40 : event.deltaMode === 2 ? 800 : 1;
+    go(position.target + (delta * lines) / 400);
     clearTimeout(settle);
-    settle = setTimeout(() => {
-      const t = position.target;
-      settleOn(direction > 0 ? Math.ceil(t - 0.1) : Math.floor(t + 0.1));
-    }, 140);
+    settle = setTimeout(follow, 300);
   }
 
   let drag: {
@@ -376,11 +400,8 @@
     if (!event.defaultPrevented) goto(projectHref(projects[index]));
   }
 
-  function description(project: Project) {
-    const text = plain(project.excerpt).trim();
-    const title = plain(project.title).trim();
-    return text.startsWith(title) ? text.slice(title.length).trim() : text;
-  }
+  const description = (project: Project) =>
+    rich(project.excerpt, plain(project.title));
 </script>
 
 <svelte:window
@@ -432,9 +453,9 @@
               decoding="async"
             />
           {:else}
-            <span class="grid h-full place-items-center"
-              >{@html project.title}</span
-            >
+            <span class="grid h-full place-items-center">
+              {@html project.title}
+            </span>
           {/if}
         </a>
       {/each}
@@ -474,20 +495,22 @@
               </ul>
             {/if}
             <p class="line-clamp-6 text-pretty max-sm:line-clamp-3">
-              {description(project)}
+              {@html description(project)}
             </p>
             {#if project.links.length || project.detail}
-              <div class="flex items-end justify-between gap-(--pad)">
+              <div class="flex items-end justify-between gap-(--pad) pt-2">
                 <ul class="links max-sm:hidden">
-                {#if project.links.length}
-                   <a
-                        href={project.links[0].href}
-                        target="_blank"
-                        rel="external noopener"
-                        class="link"
-                        tabindex={i === active ? 0 : -1}
-                        onclick={(e) => e.stopPropagation()}>↗ {project.links[0].label}</a
-                      >
+                  {#if project.links.length}
+                    <a
+                      href={project.links[0].href}
+                      target="_blank"
+                      rel="external noopener"
+                      class="link"
+                      tabindex={i === active ? 0 : -1}
+                      onclick={(e) => e.stopPropagation()}
+                    >
+                      ↗ {project.links[0].label}
+                    </a>
                   {/if}
                   <!-- {#each project.links as link (link.href)}
                     <li>
@@ -503,10 +526,9 @@
                   {/each} -->
                 </ul>
                 {#if project.detail}
-                  <span
-                    class="ml-auto shrink-0 font-sans"
-                    aria-hidden="true">More info</span
-                  >
+                  <span class="ml-auto shrink-0 font-sans" aria-hidden="true">
+                    More info
+                  </span>
                 {/if}
               </div>
             {/if}
@@ -586,6 +608,10 @@
     will-change: transform;
     cursor: pointer;
   }
+
+  /* .item:has(img) {
+    outline: none;
+  } */
 
   .item.closed {
     cursor: default;

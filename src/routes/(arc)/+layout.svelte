@@ -15,7 +15,23 @@
 	let lookIndex = $state(randomLookIndex());
 	const look = $derived(lookAt(lookIndex));
 
-	const shuffle = () => (lookIndex = randomLookIndex(lookIndex));
+	let order = $state<string[] | null>(null);
+
+	function shuffle() {
+		lookIndex = randomLookIndex(lookIndex);
+		const slugs = data.projects.map((p) => p.slug);
+		for (let i = slugs.length - 1; i > 0; i--) {
+			const j = Math.floor(Math.random() * (i + 1));
+			[slugs[i], slugs[j]] = [slugs[j], slugs[i]];
+		}
+		order = slugs;
+	}
+
+	const ordered = $derived.by(() => {
+		if (!order) return data.projects;
+		const rank = new Map(order.map((slug, i) => [slug, i]));
+		return data.projects.toSorted((a, b) => (rank.get(a.slug) ?? 0) - (rank.get(b.slug) ?? 0));
+	});
 
 	const slug = $derived(page.params.slug ?? null);
 	const sitePage = $derived((page.data.page as Page | undefined) ?? null);
@@ -38,7 +54,7 @@
 	});
 
 	const projects = $derived(
-		category ? data.projects.filter((p) => p.categories.includes(category!)) : data.projects
+		category ? ordered.filter((p) => p.categories.includes(category!)) : ordered
 	);
 
 	const shownProject = $derived(shown && 'project' in shown ? shown.project : null);
