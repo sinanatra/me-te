@@ -316,19 +316,31 @@
     }, 140);
   }
 
-  let drag: { x: number; y: number; from: number; moved: boolean } | null =
-    null;
+  let drag: {
+    x: number;
+    y: number;
+    from: number;
+    moved: boolean;
+    axis: "x" | "y" | null;
+  } | null = null;
   function onpointerdown(event: PointerEvent) {
     drag = {
       x: event.clientX,
       y: event.clientY,
       from: position.target,
       moved: false,
+      axis: stacked ? null : "y",
     };
   }
   function onpointermove(event: PointerEvent) {
     if (!drag) return;
-    const d = stacked ? event.clientX - drag.x : event.clientY - drag.y;
+    const dx = event.clientX - drag.x;
+    const dy = event.clientY - drag.y;
+    if (!drag.axis) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) <= 4) return;
+      drag.axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+    }
+    const d = drag.axis === "x" ? dx : dy;
     if (!drag.moved && Math.abs(d) <= 4) return;
     drag.moved = true;
     go(drag.from + d / 120);
