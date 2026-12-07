@@ -1,1 +1,0 @@
-import{B as e,P as t,Q as n,Z as r,f as i,it as a}from"../chunks/DbSwVDzA.js";import"../chunks/xihTtKlq.js";var o=a({load:()=>s}),s=async({parent:e})=>({page:(await e()).pages.about});function c(a,o){n(o,!0),i(`1dkehce`,n=>{t(()=>{e.title=`${o.data.page.title??``} · MeTe`})}),r()}export{c as component,o as universal};
