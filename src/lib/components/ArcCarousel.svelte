@@ -573,6 +573,8 @@
   }
 
   .stage-center {
+    position: relative;
+    z-index: 1400;
     flex: none;
     display: flex;
     justify-content: center;

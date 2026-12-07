@@ -87,7 +87,7 @@
 {/if}
 <button
 	type="button"
-	class="fixed top-(--pad) right-(--pad) z-2000 flex h-(--bar) cursor-pointer items-center leading-none"
+	class="fixed top-(--pad) right-(--pad) z-1300 flex h-(--bar) cursor-pointer items-center leading-none"
 	onclick={shuffle}>Shuffle</button
 >
 {@render children()}
